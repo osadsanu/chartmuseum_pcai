@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cmweb.fullname" . }}
+  labels:
+    {{- include "cmweb.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "cmweb.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "cmweb.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: web
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: CHARTMUSEUM_URL
+              value: {{ .Values.chartmuseum.url | quote }}
+            - name: CHARTMUSEUM_NAME
+              value: {{ .Values.chartmuseum.name | quote }}
+            - name: CHARTMUSEUM_REPO
+              value: {{ .Values.chartmuseum.repo | quote }}
+            - name: CHARTMUSEUM_INSECURE
+              value: {{ .Values.chartmuseum.insecure | quote }}
+            {{- if include "cmweb.hasCredentials" . }}
+            {{- range $key, $env := dict "username" "CHARTMUSEUM_USERNAME" "password" "CHARTMUSEUM_PASSWORD" "token" "CHARTMUSEUM_TOKEN" }}
+            - name: {{ $env }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "cmweb.secretName" $ }}
+                  key: {{ $key }}
+                  optional: true
+            {{- end }}
+            {{- end }}
+            - name: CMWEB_READ_ONLY
+              value: {{ .Values.web.readOnly | quote }}
+            - name: CMWEB_ALLOW_CUSTOM_URLS
+              value: {{ .Values.web.allowCustomUrls | quote }}
+            - name: CMWEB_ALLOWED_HOSTS
+              value: {{ .Values.web.allowedHosts | quote }}
+            - name: CMWEB_MAX_UPLOAD_MB
+              value: {{ .Values.web.maxUploadMb | quote }}
+            - name: CMWEB_LOG_LEVEL
+              value: {{ .Values.web.logLevel | quote }}
+            {{- if .Values.web.caConfigMap }}
+            - name: CMWEB_CA_BUNDLE
+              value: /etc/cmweb/ca/ca.crt
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            # Uploaded chart folders are packaged in a temporary directory.
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.web.caConfigMap }}
+            - name: ca
+              mountPath: /etc/cmweb/ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+        {{- if .Values.web.caConfigMap }}
+        - name: ca
+          configMap:
+            name: {{ .Values.web.caConfigMap }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

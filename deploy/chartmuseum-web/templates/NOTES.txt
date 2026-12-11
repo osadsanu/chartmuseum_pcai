@@ -1,0 +1,23 @@
+ChartMuseum web is running.
+{{- if .Values.ezua.enabled }}
+
+Open it at https://{{ .Values.ezua.virtualService.endpoint }}
+{{- if .Values.ezua.authorizationPolicy.enabled }} (sign in with your platform account){{ end }}.
+{{- else if .Values.ingress.enabled }}
+
+Open it at http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}
+{{- else }}
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "cmweb.fullname" . }} 8080:{{ .Values.service.port }}
+  then open http://localhost:8080
+{{- end }}
+
+Default ChartMuseum: {{ .Values.chartmuseum.url }}
+{{- if .Values.web.readOnly }}
+Read-only: uploads and deletes are turned off.
+{{- end }}
+{{- if and (not .Values.web.readOnly) (or (not .Values.ezua.enabled) (not .Values.ezua.authorizationPolicy.enabled)) }}
+
+WARNING: this site can upload and delete charts and has no sign-in of its own.
+Put it behind your SSO, or set web.readOnly=true.
+{{- end }}

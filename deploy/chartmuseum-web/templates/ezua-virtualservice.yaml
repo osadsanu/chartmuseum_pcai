@@ -1,0 +1,26 @@
+{{- if .Values.ezua.enabled }}
+# Exposes the UI through the HPE Private Cloud AI ingress gateway.
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ include "cmweb.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cmweb.labels" . | nindent 4 }}
+spec:
+  gateways:
+    - {{ .Values.ezua.virtualService.istioGateway }}
+  hosts:
+    - {{ .Values.ezua.virtualService.endpoint | quote }}
+  http:
+    - match:
+        - uri:
+            prefix: /
+      rewrite:
+        uri: /
+      route:
+        - destination:
+            host: {{ include "cmweb.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local
+            port:
+              number: {{ .Values.service.port }}
+{{- end }}

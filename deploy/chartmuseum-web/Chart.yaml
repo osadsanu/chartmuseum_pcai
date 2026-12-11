@@ -1,0 +1,10 @@
+apiVersion: v2
+name: chartmuseum-web
+description: Web interface to browse, compare, upload, download and delete Helm charts in ChartMuseum
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - chartmuseum
+  - helm
+  - charts

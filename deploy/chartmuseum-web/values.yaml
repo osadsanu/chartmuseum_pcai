@@ -1,0 +1,89 @@
+# Default values for chartmuseum-web.
+
+image:
+  # Push the image built from this repository's Dockerfile to a registry the cluster can pull from.
+  repository: chartmuseum-web
+  tag: ""          # defaults to the chart appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 1
+
+# The ChartMuseum every user sees first. Its credentials stay in the pod; browsers never get them.
+chartmuseum:
+  name: PCAI ChartMuseum
+  url: http://chartmuseum.ez-chartmuseum-ns.svc.cluster.local:8080
+  repo: ""                  # multitenant repository path (ChartMuseum --depth), usually empty
+  insecure: false           # skip TLS verification of an https:// url
+  # Credentials, if ChartMuseum requires them: either a Secret you manage...
+  existingSecret: ""        # keys: username, password, token (all optional)
+  # ...or values the chart stores in a Secret it creates.
+  username: ""
+  password: ""
+  token: ""
+
+web:
+  readOnly: false           # true hides upload and delete
+  allowCustomUrls: true     # let users add other ChartMuseum endpoints in their browser
+  allowedHosts: "*"         # comma-separated host patterns users may add, e.g. "*.svc.cluster.local"
+  maxUploadMb: 50
+  # Name of a ConfigMap with a "ca.crt" key, to trust a private CA for https endpoints.
+  caConfigMap: ""
+  logLevel: info
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+
+# Plain Kubernetes Ingress, for clusters other than HPE Private Cloud AI.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: chartmuseum-web.example.com
+  tls: []
+
+# HPE Private Cloud AI (Ezmeral Unified Analytics) integration, used by "Import Framework".
+# The platform replaces ${DOMAIN_NAME} with the cluster's domain.
+ezua:
+  enabled: true
+  virtualService:
+    endpoint: "chartmuseum-web.${DOMAIN_NAME}"
+    istioGateway: "istio-system/ezaf-gateway"
+  # Single sign-on through the platform's oauth2-proxy. Keep it on: without it anyone who can
+  # reach the endpoint can upload and delete charts.
+  authorizationPolicy:
+    enabled: true
+    namespace: "istio-system"
+    providerName: "oauth2-proxy"
+    matchLabels:
+      istio: "ingressgateway"
+  # Labels pods as a vendor service, as the platform expects of imported frameworks.
+  # Only rendered when Kyverno is installed.
+  kyvernoPolicy:
+    enabled: true
